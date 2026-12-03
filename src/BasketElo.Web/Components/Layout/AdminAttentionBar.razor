@@ -70,7 +70,7 @@
                 }
                 @if (summary.CompetitionsWithoutRecentGames > 0)
                 {
-                    <a class="admin-attention-action warning" href="admin/competitions?active=true&amp;supportPolicy=supported">
+                    <a class="admin-attention-action warning" href="admin/competitions?gameGap=true">
                         <span class="admin-attention-count">@summary.CompetitionsWithoutRecentGames</span>
                         <span>Competition game gaps<small>No games for two monitored weeks</small></span>
                         <span class="admin-attention-arrow" aria-hidden="true">→</span>

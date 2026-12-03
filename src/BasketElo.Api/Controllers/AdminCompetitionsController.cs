@@ -1,4 +1,5 @@
 using BasketElo.Api.Auth;
+using BasketElo.Domain.Admin;
 using BasketElo.Domain.Competitions;
 using BasketElo.Domain.Elo;
 using BasketElo.Domain.Entities;
@@ -21,6 +22,7 @@ public class AdminCompetitionsController(BasketEloDbContext dbContext) : Control
         [FromQuery] string? supportPolicy,
         [FromQuery] string? countryCode,
         [FromQuery] bool? active,
+        [FromQuery] bool gameGap = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
         CancellationToken cancellationToken = default)
@@ -56,6 +58,27 @@ public class AdminCompetitionsController(BasketEloDbContext dbContext) : Control
                 EF.Functions.ILike(x.Type, $"%{term}%") ||
                 x.Aliases.Any(alias => EF.Functions.ILike(alias.AliasName, $"%{term}%")) ||
                 x.Aliases.Any(alias => EF.Functions.ILike(alias.SourceCompetitionId, $"%{term}%")));
+        }
+
+        if (gameGap)
+        {
+            var nowUtc = DateTime.UtcNow;
+            var monitored = await query
+                .Where(x => x.IsActive && x.MonitorGameGaps && x.SupportPolicy == CompetitionSupportPolicies.Supported)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.CreatedAtUtc,
+                    LastGameUtc = dbContext.Games
+                        .Where(game => game.CompetitionId == x.Id && game.GameDateTimeUtc <= nowUtc)
+                        .Max(game => (DateTime?)game.GameDateTimeUtc)
+                })
+                .ToListAsync(cancellationToken);
+            var overdueIds = monitored
+                .Where(x => CompetitionGameGapPolicy.ShouldAlert(x.LastGameUtc ?? x.CreatedAtUtc, nowUtc))
+                .Select(x => x.Id)
+                .ToArray();
+            query = query.Where(x => overdueIds.Contains(x.Id));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
